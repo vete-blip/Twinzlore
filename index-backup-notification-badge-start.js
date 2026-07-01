@@ -1,0 +1,781 @@
+const express = require('express');
+const multer = require('multer');
+const path = require('path');
+const fs = require('fs');
+const bcrypt = require('bcryptjs');
+const session = require('express-session');
+
+const app = express();
+
+app.use(express.urlencoded({ extended: true }));
+app.use('/uploads', express.static('uploads'));
+
+app.use(session({
+  secret: 'twinzlore-secret-key',
+  resave: false,
+  saveUninitialized: false
+}));
+
+if (!fs.existsSync('uploads')) fs.mkdirSync('uploads');
+
+const usersFile = 'users.json';
+const videosFile = 'videos.json';
+const commentsFile = 'comments.json';
+const notificationsFile = 'notifications.json';
+function readJson(file) {
+  if (!fs.existsSync(file)) return [];
+  return JSON.parse(fs.readFileSync(file));
+}
+
+function saveJson(file, data) {
+  fs.writeFileSync(file, JSON.stringify(data, null, 2));
+}
+if (!fs.existsSync(commentsFile)) {
+  saveJson(commentsFile, []);
+}
+const storage = multer.diskStorage({
+  destination: 'uploads/',
+  filename: (req, file, cb) => {
+    cb(null, Date.now() + path.extname(file.originalname));
+  }
+});
+const avatarStorage = multer.diskStorage({
+  destination: 'uploads/',
+  filename: (req, file, cb) => {
+    cb(null, 'avatar-' + Date.now() + path.extname(file.originalname));
+  }
+});
+
+const avatarUpload = multer({ storage: avatarStorage });
+const upload = multer({ storage });
+
+function page(title, content, req = null) {
+  let notificationCount = 0;
+
+if (req && req.session && req.session.user) {
+  const notifications = readJson(notificationsFile);
+
+  notificationCount = notifications.filter(
+    n => n.to === req.session.user.username
+  ).length;
+}
+  return `
+  <html>
+  <head>
+    <title>${title}</title>
+    <style>
+      body {
+    background: linear-gradient(180deg,#050505,#120018);
+    color: white;
+    font-family: Arial, sans-serif;
+    margin: 30px;
+}
+
+.hero {
+    text-align: center;
+    padding: 30px;
+}
+
+.hero h1 {
+    font-size: 60px;
+    color: #ff2bd6;
+    text-shadow: 0 0 20px #ff2bd6;
+}
+
+.card {
+    background: #1a1a1a;
+    border-radius: 15px;
+    padding: 20px;
+    margin-bottom: 20px;
+    box-shadow: 0 0 15px rgba(255,43,214,0.3);
+}
+
+video {
+    width: 100%;
+    max-width: 700px;
+    border-radius: 12px;
+}
+
+.btn {
+    display: inline-block;
+    padding: 12px 24px;
+    background: #ff2bd6;
+    color: white;
+    text-decoration: none;
+    border-radius: 25px;
+    margin: 5px;
+}
+
+.btn:hover {
+    box-shadow: 0 0 15px #ff2bd6;
+}
+
+input, textarea {
+    padding: 12px;
+    border-radius: 8px;
+    border: none;
+}
+
+button {
+    background: #ff2bd6;
+    color: white;
+    border: none;
+    padding: 12px 20px;
+    border-radius: 8px;
+    cursor: pointer;
+}
+.videoPlayerCard {
+  margin-top: 20px;
+  max-width: 520px;
+}
+
+.mainVideo {
+  width: 100%;
+  border-radius: 18px;
+  border: 2px solid #ff2bd6;
+  box-shadow: 0 0 25px rgba(255, 43, 214, 0.5);
+  background: #000;
+}
+
+.videoActions {
+  display: flex;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.videoActions button {
+  background: #ff2bd6;
+  color: white;
+  border: none;
+  padding: 10px 16px;
+  border-radius: 999px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.videoActions button:hover {
+  background: #ff59df;
+}
+.creatorCard {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  margin: 15px 0;
+}
+
+.creatorAvatar {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: #ff2bd6;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 28px;
+}
+
+.creatorInfo h4 {
+  margin: 0;
+  color: white;
+}
+
+.creatorInfo p {
+  margin: 3px 0;
+  color: #ccc;
+}
+    </style>
+  </head>
+  <body>
+    ${content}
+  </body>
+  </html>
+  `;
+}
+
+function requireLogin(req, res, next) {
+  if (!req.session.user) return res.redirect('/login');
+  next();
+}
+
+app.get('/', (req, res) => {
+  const videos = readJson(videosFile);
+  const users = readJson(usersFile);
+  const search = (req.query.search || '').toLowerCase();
+
+  const filtered = videos.filter(v =>
+    v.title.toLowerCase().includes(search) ||
+    v.description.toLowerCase().includes(search)
+  );
+
+  const videoHtml = filtered.map(v => `
+    <div class="card">
+       <h2>${v.title}</h2>
+<p>${v.description}</p>
+
+<div class="creatorCard">
+  <div class="creatorAvatar">
+  <img src="/uploads/${(users.find(u => u.username === v.username) || {}).avatar || ''}" 
+       style="width:40px;height:40px;border-radius:50%;object-fit:cover;"
+       onerror="this.style.display='none'; this.parentElement.innerHTML='👤';" />
+</div>
+
+  <div class="creatorInfo">
+     <h4><a href="/channel/${v.username}">${v.username}</a></h4>
+    <p>Followers: 125</p>
+    <p>Videos: 8</p>
+  </div>
+</div>
+
+<p>Date: ${v.date}</p>
+
+      <video controls>
+        <source src="/uploads/${v.filename}">
+      </video>
+
+      <p>Likes: ${v.likes}</p>
+
+      <form action="/like" method="POST">
+        <input type="hidden" name="id" value="${v.id}">
+        <button type="submit">Like</button>
+      </form>
+<h3>💬 Comments</h3>
+
+<form action="/comment" method="POST">
+  <input type="hidden" name="id" value="${v.id}">
+  <input type="text" name="comment" placeholder="Write a comment..." required>
+  <button type="submit">Post</button>
+</form>
+
+${
+  v.comments && v.comments.length > 0
+    ? v.comments.map(c => `
+        <p><strong>${c.username}:</strong> ${c.text}</p>
+      `).join('')
+    : '<p>No comments yet.</p>'
+}
+
+      ${req.session.user && req.session.user.username === v.username ? `
+        <form action="/edit-title" method="POST">
+          <input type="hidden" name="id" value="${v.id}">
+          <input type="text" name="title" placeholder="New title" required>
+          <button type="submit">Edit Title</button>
+        </form>
+
+        <form action="/edit-description" method="POST">
+          <input type="hidden" name="id" value="${v.id}">
+          <textarea name="description" placeholder="New description" required></textarea>
+          <br>
+          <button type="submit">Edit Description</button>
+        </form>
+
+        <form action="/delete" method="POST">
+          <input type="hidden" name="id" value="${v.id}">
+          <button type="submit">Delete Video</button>
+        </form>
+      ` : ''}
+    </div>
+  `).join('');
+
+  res.send(page('Twinzlore', `
+<div class="hero">
+  <h1>👁️ Twinzlore</h1>
+  <p>Creepy twin stories, mystery videos, and viral horror clips.</p>
+
+  ${req.session.user ? `
+    <p class="welcome">Logged in as: ${req.session.user.username}</p>
+    <a class="btn" href="/upload">Upload Video</a>
+    <a class="link" href="/logout">Logout</a>
+  ` : `
+    <a class="btn" href="/login">Login</a>
+    <a class="btn secondary" href="/signup">Sign Up</a>
+  `}
+</div>
+
+ <form class="searchBox" method="GET" action="/">
+    <input type="text" name="search" placeholder="Search Twinzlore videos">
+    <button type="submit">Search Videos</button>
+</form>
+
+<form class="searchBox" method="GET" action="/users">
+    <input type="text" name="search" placeholder="Search users">
+    <button type="submit">Search Users</button>
+</form>
+
+<h2>🔥 Trending Now</h2>
+
+${
+  videos.length > 0
+    ? (() => {
+        const trending = [...videos].sort((a, b) => b.likes - a.likes)[0];
+
+        return `
+          <div class="card">
+            <h3>👁️ ${trending.title}</h3>
+            <p>${trending.description}</p>
+             <p>Uploaded by: <a href="/channel/${trending.username}">${trending.username}</a></p>
+            <p>❤️ Likes: ${trending.likes}</p>
+<div class="videoPlayerCard">
+  <video class="mainVideo" controls>
+    <source src="/uploads/${trending.filename}" type="video/mp4">
+    Your browser does not support the video tag.
+  </video>
+
+  <div class="videoActions">
+    <button>❤️ ${trending.likes}</button>
+    <button>💬 Comment</button>
+    <button>🔗 Share</button>
+  </div>
+</div>
+ 
+          </div>
+        `;
+      })()
+    : '<div class="card"><p>No trending video yet.</p></div>'
+}
+
+<h2>🔥 Uploaded Videos</h2>
+<div class="grid">
+  ${videoHtml || '<p>No videos found. Upload the first Twinzlore video.</p>'}
+</div>
+  `));
+});
+app.get('/users', (req, res) => {
+    const users = readJson(usersFile);
+    const search = (req.query.search || '').toLowerCase();
+
+    const results = users.filter(u =>
+        u.username.toLowerCase().includes(search)
+    );
+
+    const usersHtml = results.length
+        ? results.map(u => `
+            <div class="card">
+                <h3>👤 <a href="/channel/${u.username}">${u.username}</a></h3>
+            </div>
+        `).join('')
+        : '<div class="card"><p>No users found.</p></div>';
+
+    res.send(page('User Search', `
+        <div class="hero">
+            <h1>🔍 User Search</h1>
+            <p>Find Twinzlore creators</p>
+        </div>
+
+        <form class="searchBox" method="GET" action="/users">
+            <input type="text" name="search" placeholder="Search users">
+            <button type="submit">Search</button>
+        </form>
+
+        ${usersHtml}
+
+        <a class="btn" href="/">Back Home</a>
+    `));
+});
+app.get('/channel/:username', (req, res) => {
+  const videos = readJson(videosFile);
+  const username = req.params.username;
+
+  const userVideos = videos.filter(v => v.username === username);
+
+  const channelVideos = userVideos.map(v => `
+    <div class="card">
+      <h2>${v.title}</h2>
+      <p>${v.description}</p>
+      <p>Date: ${v.date}</p>
+
+      <video controls>
+        <source src="/uploads/${v.filename}">
+      </video>
+
+      <p>Likes: ${v.likes}</p>
+    </div>
+  `).join('');
+const users = readJson(usersFile);
+const channelOwner = users.find(u => u.username === username);
+const followerCount = channelOwner && channelOwner.followers ? channelOwner.followers.length : 0;
+const isFollowing =
+  channelOwner &&
+  channelOwner.followers &&
+  req.session.user &&
+  channelOwner.followers.includes(req.session.user.username);
+  res.send(page(`${username}'s Channel`, `
+    <div class="hero">
+      <h1>👤 ${username}'s Channel</h1>
+       <p>Total videos: ${userVideos.length}</p>
+ <p><a href="/channel/${username}/followers">Followers: ${followerCount}</a></p>
+ <p><a href="/channel/${username}/following">Following: ${channelOwner && channelOwner.following ? channelOwner.following.length : 0}</a></p>
+<form action="/follow" method="POST">
+  <input type="hidden" name="username" value="${username}">
+   <button type="submit">${isFollowing ? 'Following' : 'Follow'}</button>
+</form>
+       <a class="btn" href="/notifications">
+  🔔 Notifications
+</a>
+    </div>
+
+    ${channelVideos || '<p>No videos uploaded yet.</p>'}
+  `));
+});
+app.get('/channel/:username/followers', (req, res) => {
+  const username = req.params.username;
+  const users = readJson(usersFile);
+
+  const channelOwner = users.find(u => u.username === username);
+  const followers = channelOwner && channelOwner.followers ? channelOwner.followers : [];
+
+  const followersList = followers.length
+    ?  followers.map(f => `<p>👤 <a href="/channel/${f}">${f}</a></p>`).join('')
+    : '<p>No followers yet.</p>';
+
+  res.send(page(`${username}'s Followers`, `
+    <div class="hero">
+      <h1>👁️ ${username}'s Followers</h1>
+      <p>Total followers: ${followers.length}</p>
+
+      <div class="card">
+        ${followersList}
+      </div>
+
+      <a class="btn" href="/channel/${username}">Back to Channel</a>
+      <a class="btn" href="/">Back Home</a>
+    </div>
+  `,req));
+});
+app.get('/channel/:username/following', (req, res) => {
+  const username = req.params.username;
+  const users = readJson(usersFile);
+
+  const channelOwner = users.find(u => u.username === username);
+  const following = channelOwner && channelOwner.following ? channelOwner.following : [];
+
+  const followingList = following.length
+    ? following.map(f => `<p>👤 <a href="/channel/${f}">${f}</a></p>`).join('')
+    : '<p>Not following anyone yet.</p>';
+
+  res.send(page(`${username}'s Following`, `
+    <div class="hero">
+      <h1>👁️ ${username}'s Following</h1>
+      <p>Total following: ${following.length}</p>
+
+      <div class="card">
+        ${followingList}
+      </div>
+
+      <a class="btn" href="/channel/${username}">Back to Channel</a>
+      <a class="btn" href="/">Back Home</a>
+    </div>
+  `));
+});
+app.get('/signup', (req, res) => {
+  res.send(page('Sign Up', `
+    <h1>Sign Up</h1>
+    <form action="/signup" method="POST">
+      <input type="text" name="username" placeholder="Username" required>
+      <br>
+      <input type="password" name="password" placeholder="Password" required>
+      <br>
+      <button type="submit">Create Account</button>
+    </form>
+    <a href="/login">Already have account?</a>
+  `));
+});
+
+app.post('/signup', async (req, res) => {
+  const users = readJson(usersFile);
+  const existing = users.find(u => u.username === req.body.username);
+
+  if (existing) return res.send('Username already exists. Go back and try another.');
+
+  const hashedPassword = await bcrypt.hash(req.body.password, 10);
+
+   users.push({
+  username: req.body.username,
+  password: hashedPassword,
+  followers: []
+});
+
+  saveJson(usersFile, users);
+  res.redirect('/login');
+});
+app.get('/profile', requireLogin, (req, res) => {
+  res.send(page('Profile Settings', `
+    <h1>Profile Settings</h1>
+    <h3>Username: ${req.session.user.username}</h3>
+<p>Display Name: ${req.session.user.displayName || 'Not set'}</p>
+<p>Bio: ${req.session.user.bio || 'No bio yet'}</p>
+
+<form action="/profile/edit" method="POST">
+  <input
+    type="text"
+    name="displayName"
+    placeholder="Display Name"
+    value="${req.session.user.displayName || ''}"
+  >
+  <br><br>
+
+  <textarea
+    name="bio"
+    placeholder="Tell people about yourself"
+    rows="4"
+    cols="40"
+  >${req.session.user.bio || ''}</textarea>
+
+  <br><br>
+
+  <button type="submit">Save Profile</button>
+</form>
+
+<hr>
+
+${req.session.user.avatar ? `
+  <img src="/uploads/${req.session.user.avatar}" style="width:120px;height:120px;border-radius:50%;object-fit:cover;border:3px solid white;">
+` : `
+  <div style="width:120px;height:120px;border-radius:50%;background:#333;display:flex;align-items:center;justify-content:center;border:3px solid white;">
+    No Photo
+  </div>
+`}
+<br><br>
+
+    <form action="/profile/avatar" method="POST" enctype="multipart/form-data">
+      <input type="file" name="avatar" accept="image/*" required>
+      <br><br>
+      <button type="submit">Upload Profile Picture</button>
+    </form>
+
+    <br>
+    <a href="/">Back Home</a>
+  `));
+});
+app.get('/login', (req, res) => {
+  res.send(page('Login', `
+    <h1>Login</h1>
+    <form action="/login" method="POST">
+      <input type="text" name="username" placeholder="Username" required>
+      <br>
+      <input type="password" name="password" placeholder="Password" required>
+      <br>
+      <button type="submit">Login</button>
+    </form>
+    <a href="/signup">Create account</a>
+  `));
+});
+app.post('/profile/avatar', requireLogin, avatarUpload.single('avatar'), (req, res) => {
+  const users = readJson(usersFile);
+
+  const user = users.find(u => u.username === req.session.user.username);
+
+  if (user && req.file) {
+    user.avatar = req.file.filename;
+    req.session.user.avatar = req.file.filename;
+    saveJson(usersFile, users);
+  }
+
+  res.redirect('/profile');
+});
+app.post('/profile/edit', requireLogin, (req, res) => {
+  const users = readJson(usersFile);
+
+  const user = users.find(
+    u => u.username === req.session.user.username
+  );
+
+  if (user) {
+    user.displayName = req.body.displayName || '';
+    user.bio = req.body.bio || '';
+
+    req.session.user.displayName = user.displayName;
+    req.session.user.bio = user.bio;
+
+    saveJson(usersFile, users);
+  }
+
+  res.redirect('/profile');
+});
+app.post('/login', async (req, res) => {
+  const users = readJson(usersFile);
+  const user = users.find(u => u.username === req.body.username);
+
+  if (!user) return res.send('User not found.');
+
+  const match = await bcrypt.compare(req.body.password, user.password);
+
+  if (!match) return res.send('Wrong password.');
+
+  req.session.user = { username: user.username };
+  res.redirect('/');
+});
+
+app.get('/logout', (req, res) => {
+  req.session.destroy();
+  res.redirect('/');
+});
+
+app.get('/upload', requireLogin, (req, res) => {
+  res.send(page('Upload Video', `
+    <h1>Upload Video</h1>
+
+    <form action="/upload" method="POST" enctype="multipart/form-data">
+      <input type="text" name="title" placeholder="Video title" required>
+      <br>
+      <textarea name="description" placeholder="Video description" required></textarea>
+      <br>
+      <input type="file" name="video" accept="video/*" required>
+      <br>
+      <button type="submit">Upload Video</button>
+    </form>
+
+    <br>
+    <a href="/">Back home</a>
+  `));
+});
+
+app.post('/upload', requireLogin, upload.single('video'), (req, res) => {
+  const videos = readJson(videosFile);
+
+  videos.push({
+    id: Date.now().toString(),
+    filename: req.file.filename,
+    title: req.body.title,
+    description: req.body.description,
+    username: req.session.user.username,
+    likes: 0,
+    comments: 0,
+    date: new Date().toLocaleString()
+  });
+
+  saveJson(videosFile, videos);
+  res.redirect('/');
+});
+
+app.post('/like', (req, res) => {
+  const videos = readJson(videosFile);
+  const video = videos.find(v => v.id === req.body.id);
+
+  if (video) video.likes++;
+
+  saveJson(videosFile, videos);
+  res.redirect('/');
+});
+app.post('/comment', (req, res) => {
+  const videos = readJson(videosFile);
+  const video = videos.find(v => v.id === req.body.id);
+
+  if (video) {
+    if (!video.comments) video.comments = [];
+
+    video.comments.push({
+        username: req.session.user ? req.session.user.username : 'Guest',
+      text: req.body.comment
+    });
+  }
+  saveJson(videosFile, videos);
+  res.redirect('/');
+});
+app.post('/follow', requireLogin, (req, res) => {
+  const users = readJson(usersFile);
+
+  const channelOwner = users.find(
+    u => u.username === req.body.username
+  );
+
+  if (channelOwner) {
+    if (!channelOwner.followers) channelOwner.followers = [];
+
+    if (!channelOwner.followers.includes(req.session.user.username)) {
+    channelOwner.followers.push(req.session.user.username);
+
+    const currentUser = users.find(
+        u => u.username === req.session.user.username
+    );
+
+    if (currentUser) {
+        if (!currentUser.following) currentUser.following = [];
+
+        if (!currentUser.following.includes(channelOwner.username)) {
+            currentUser.following.push(channelOwner.username);
+        }
+        if (channelOwner.username !== req.session.user.username) {
+    const notifications = readJson(notificationsFile);
+
+    notifications.push({
+        type: 'follow',
+        from: req.session.user.username,
+        to: channelOwner.username,
+        time: Date.now()
+    });
+
+    saveJson(notificationsFile, notifications);
+}
+    }
+} 
+
+    saveJson(usersFile, users);
+  }
+
+  res.redirect('/channel/' + req.body.username);
+});
+  
+app.post('/edit-title', requireLogin, (req, res) => {
+  const videos = readJson(videosFile);
+  const video = videos.find(v => v.id === req.body.id);
+
+  if (video && video.username === req.session.user.username) {
+    video.title = req.body.title;
+  }
+
+  saveJson(videosFile, videos);
+  res.redirect('/');
+});
+
+app.post('/edit-description', requireLogin, (req, res) => {
+  const videos = readJson(videosFile);
+  const video = videos.find(v => v.id === req.body.id);
+
+  if (video && video.username === req.session.user.username) {
+    video.description = req.body.description;
+  }
+
+  saveJson(videosFile, videos);
+  res.redirect('/');
+});
+
+app.post('/delete', requireLogin, (req, res) => {
+  let videos = readJson(videosFile);
+  const video = videos.find(v => v.id === req.body.id);
+
+  if (video && video.username === req.session.user.username) {
+    const filePath = path.join(__dirname, 'uploads', video.filename);
+
+    if (fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
+    }
+
+    videos = videos.filter(v => v.id !== req.body.id);
+    saveJson(videosFile, videos);
+  }
+
+  res.redirect('/');
+});
+app.get('/notifications', (req, res) => {
+  const notifications = readJson(notificationsFile);
+
+  const notificationHtml = notifications.map(n => `
+    <div class="card">
+      <h3>🔔 ${n.type}</h3>
+      <p><strong>${n.from}</strong> followed <strong>${n.to}</strong></p>
+      <p>${new Date(n.time).toLocaleString()}</p>
+    </div>
+  `).join('');
+
+  res.send(page('Notifications', `
+    <div class="hero">
+      <h1>🔔 Notifications</h1>
+      <a class="btn" href="/">Back Home</a>
+    </div>
+
+    ${notificationHtml || '<p>No notifications yet.</p>'}
+  `));
+});
+app.listen(3000, () => {
+  console.log('Server running on http://localhost:3000');
+});

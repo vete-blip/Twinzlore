@@ -2,5 +2,44 @@
   {
     "username": "Liliosa",
     "password": "$2b$10$pk9TetRsy/pYz/9LEANCn.MZqA7sI8U4vnpZsw0zkW8jpRVKwshAa"
+  },
+  {
+    "username": "admin",
+    "password": "$2b$10$Wxb8hy.EBdyS2XOzK/6E7.N7qK3sqiwPOVXTQXFoL0zaCZBaSax5e",
+    "followers": [
+      "admin",
+      "Toahola",
+      "Elizabeth"
+    ],
+    "avatar": "avatar-1781174120691.jpg"
+  },
+  {
+    "username": "Toahola",
+    "password": "$2b$10$cNTI8MATHk2s4kChti7LIOfCxWDLZ.p6Vql9vzC/F93gUs8yBfCEu",
+    "followers": [
+      "admin",
+      "Elizabeth",
+      "Toahola"
+    ],
+    "following": [
+      "admin",
+      "Elizabeth"
+    ],
+    "avatar": "avatar-1782322096786.jpeg",
+    "displayName": "Toahola Official",
+    "bio": "Twinzlore Creator"
+  },
+  {
+    "username": "Elizabeth",
+    "password": "$2b$10$i5RSFOSrC/AIc935Z7d/JuVPJ9I9E02W9u2Kz5f7EMhYQ8A.wLfki",
+    "followers": [
+      "Elizabeth",
+      "Toahola"
+    ],
+    "following": [
+      "admin",
+      "Toahola",
+      "Elizabeth"
+    ]
   }
 ]
