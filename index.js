@@ -224,9 +224,21 @@ app.get('/', (req, res) => {
 
 <div class="creatorCard">
   <div class="creatorAvatar">
-  <img src="/uploads/${(users.find(u => u.username === v.username) || {}).avatar || ''}" 
-       style="width:40px;height:40px;border-radius:50%;object-fit:cover;"
-       onerror="this.style.display='none'; this.parentElement.innerHTML='👤';" />
+  <img
+  src="${
+    (() => {
+      const avatar = users.find(u => u.username === v.username)?.avatar;
+
+      if (!avatar) return '';
+
+      return avatar.startsWith('/')
+        ? avatar
+        : `/uploads/${avatar}`;
+    })()
+  }"
+  style="width:40px;height:40px;border-radius:50%;object-fit:cover;"
+  onerror="this.style.display='none'; this.parentElement.innerHTML='👤';"
+>
 </div>
 
   <div class="creatorInfo">
@@ -484,7 +496,14 @@ const isFollowing =
   channelOwner.followers.includes(req.session.user.username);
   res.send(page(`${username}'s Channel`, `
     <div class="hero">
-      <h1>👤 ${username}'s Channel</h1>
+      <h1>
+  ${
+    channelOwner && channelOwner.avatar
+      ? `<img src="${channelOwner.avatar}" style="width:100px;height:100px;border-radius:50%;object-fit:cover;border:3px solid white;vertical-align:middle;margin-right:15px;">`
+      : `👤`
+  }
+  ${username}'s Channel
+</h1>
       <p>${channelOwner?.bio || ''}</p>
       ${req.session.user && req.session.user.username.toLowerCase() === username.toLowerCase()
   ? `<a class="btn" href="/edit-profile?username=${username}">Edit Profile</a>`
@@ -651,8 +670,10 @@ app.post('/profile/avatar', requireLogin, avatarUpload.single('avatar'), (req, r
   const user = users.find(u => u.username === req.session.user.username);
 
   if (user && req.file) {
-    user.avatar = req.file.filename;
-    req.session.user.avatar = req.file.filename;
+    const avatarPath = `/profile-pictures/${req.file.filename}`;
+
+user.avatar = avatarPath;
+req.session.user.avatar = avatarPath;
     saveJson(usersFile, users);
   }
 
