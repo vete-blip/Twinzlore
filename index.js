@@ -8,6 +8,11 @@ const session = require('express-session');
 const app = express();
 
 app.use(express.urlencoded({ extended: true }));
+app.use(express.static('public'));
+app.use(
+  "/profile-pictures",
+  express.static(path.join(__dirname, "public/profile-pictures"))
+);
 app.use('/uploads', express.static('uploads'));
 
 app.use(session({
@@ -42,7 +47,7 @@ const storage = multer.diskStorage({
   }
 });
 const avatarStorage = multer.diskStorage({
-  destination: 'uploads/',
+  destination: 'public/profile-pictures/',
   filename: (req, file, cb) => {
     cb(null, 'avatar-' + Date.now() + path.extname(file.originalname));
   }
@@ -189,7 +194,9 @@ button {
   </head>
   <body>
     ${content}
-  </body>
+
+    <script src="/app.js"></script>
+</body>
   </html>
   `;
 }
@@ -231,11 +238,11 @@ app.get('/', (req, res) => {
 
 <p>Date: ${v.date}</p>
 
-      <video controls>
+       <video controls data-video-id="${v.id}" class="videoPlayer">
         <source src="/uploads/${v.filename}">
-      </video>
-
+    
       <p>Likes: ${v.likes}</p>
+<p>Views: ${v.views || 0}</p>
 
       <form action="/like" method="POST">
         <input type="hidden" name="id" value="${v.id}">
@@ -399,7 +406,7 @@ app.get('/edit-profile', (req, res) => {
     </div>
 
     <div class="card">
-      <form method="POST" action="/edit-profile">
+      <form method="POST" action="/edit-profile" enctype="multipart/form-data">
         <input type="hidden" name="oldUsername" value="${user.username}">
 
         <label>Username</label>
@@ -407,7 +414,8 @@ app.get('/edit-profile', (req, res) => {
 
         <label>Bio</label>
         <textarea name="bio" rows="4" placeholder="Tell people about yourself">${user.bio || ''}</textarea>
-
+        <label>Profile Picture</label>
+        <input type="file" name="avatar" accept="image/*">
         <button type="submit">Save Profile</button>
       </form>
 
@@ -425,7 +433,9 @@ app.post('/edit-profile', avatarUpload.single('avatar'), (req, res) => {
   
 
   const user = users.find(u => u.username === oldUsername);
-  const avatar = req.file ? '/uploads/' + req.file.filename : user.avatar;
+  const avatar = req.file
+  ? '/profile-pictures/' + req.file.filename
+  : user.avatar;
 
   if (!user) {
     return res.send(page('Edit Profile', `
@@ -456,11 +466,12 @@ app.get('/channel/:username', (req, res) => {
       <p>${v.description}</p>
       <p>Date: ${v.date}</p>
 
-      <video controls>
+      <video controls data-video-id="${v.id}">
         <source src="/uploads/${v.filename}">
       </video>
 
-      <p>Likes: ${v.likes}</p>
+      <p>👀 Views: <span class="view-count" data-video-id="${v.id}">${v.views || 0}</span></p>
+      <p>👍 Likes: ${v.likes}</p>
     </div>
   `).join('');
 const users = readJson(usersFile);
@@ -609,19 +620,13 @@ app.get('/profile', requireLogin, (req, res) => {
 <hr>
 
 ${req.session.user.avatar ? `
-  <img src="/uploads/${req.session.user.avatar}" style="width:120px;height:120px;border-radius:50%;object-fit:cover;border:3px solid white;">
+  <img src="${req.session.user.avatar}" style="width:120px;height:120px;border-radius:50%;object-fit:cover;border:3px solid white;">
 ` : `
   <div style="width:120px;height:120px;border-radius:50%;background:#333;display:flex;align-items:center;justify-content:center;border:3px solid white;">
     No Photo
   </div>
 `}
 <br><br>
-
-    <form action="/profile/avatar" method="POST" enctype="multipart/form-data">
-      <input type="file" name="avatar" accept="image/*" required>
-      <br><br>
-      <button type="submit">Upload Profile Picture</button>
-    </form>
 
     <br>
     <a href="/">Back Home</a>
@@ -664,7 +669,7 @@ app.post('/profile/edit', requireLogin, avatarUpload.single('avatar'), (req, res
     user.displayName = req.body.displayName || '';
     user.bio = req.body.bio || '';
     if (req.file) {
-  user.avatar = '/uploads/' + req.file.filename;
+  user.avatar = '/profile-pictures/' + req.file.filename;
   req.session.user.avatar = user.avatar;
 }
 
@@ -764,6 +769,17 @@ app.post('/like', requireLogin, (req, res) => {
   saveJson(videosFile, videos);
   saveJson(notificationsFile, notifications);
   res.redirect('/');
+});
+app.post('/view/:id', (req, res) => {
+  const videos = readJson(videosFile);
+  const video = videos.find(v => v.id == req.params.id);
+
+  if (video) {
+    video.views = (video.views || 0) + 1;
+    saveJson(videosFile, videos);
+  }
+
+  res.json({ success: true, views: video ? video.views : 0 });
 });
 app.post('/comment', requireLogin, (req, res) => {
     const comments = readJson(commentsFile);
