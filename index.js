@@ -54,6 +54,35 @@ const avatarStorage = multer.diskStorage({
 });
 
 const avatarUpload = multer({ storage: avatarStorage });
+
+const coverStorage = multer.diskStorage({
+  destination: 'public/cover-pictures/',
+  filename: (req, file, cb) => {
+    cb(null, 'cover-' + Date.now() + path.extname(file.originalname));
+  }
+});
+
+const coverUpload = multer({ storage: coverStorage });
+const profileStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    if (file.fieldname === 'cover') {
+      cb(null, 'public/cover-pictures/');
+    } else {
+      cb(null, 'public/profile-pictures/');
+    }
+  },
+
+  filename: (req, file, cb) => {
+    const prefix = file.fieldname === 'cover' ? 'cover-' : 'avatar-';
+
+    cb(
+      null,
+      prefix + Date.now() + path.extname(file.originalname)
+    );
+  }
+});
+
+const profileUpload = multer({ storage: profileStorage });
 const upload = multer({ storage });
 
 function page(title, content, req = null) {
@@ -471,7 +500,15 @@ app.get('/channel/:username', (req, res) => {
   const username = req.params.username;
 
   const userVideos = videos.filter(v => v.username === username);
+  const totalViews = userVideos.reduce(
+  (sum, video) => sum + (video.views || 0),
+  0
+);
 
+const totalLikes = userVideos.reduce(
+  (sum, video) => sum + (video.likes || 0),
+  0
+);
   const channelVideos = userVideos.map(v => `
     <div class="card">
       <h2>${v.title}</h2>
@@ -496,6 +533,17 @@ const isFollowing =
   channelOwner.followers.includes(req.session.user.username);
   res.send(page(`${username}'s Channel`, `
     <div class="hero">
+    <img
+  src="${channelOwner?.coverPhoto || '/cover-pictures/default-cover.png'}"
+  alt="${username}'s cover photo"
+  style="
+    width: 100%;
+    height: 260px;
+    object-fit: contain;
+    border-radius: 18px;
+    margin-bottom: 20px;
+  "
+>
       <h1>
   ${
     channelOwner && channelOwner.avatar
@@ -509,7 +557,9 @@ const isFollowing =
   ? `<a class="btn" href="/edit-profile?username=${username}">Edit Profile</a>`
   : ''
 }
-       <p>Total videos: ${userVideos.length}</p>
+       <p>🎥 Total videos: ${userVideos.length}</p>
+<p>👀 Total views: ${totalViews}</p>
+<p>❤️ Total likes: ${totalLikes}</p>
  <p><a href="/channel/${username}/followers">Followers: ${followerCount}</a></p>
  <p><a href="/channel/${username}/following">Following: ${channelOwner && channelOwner.following ? channelOwner.following.length : 0}</a></p>
 <form action="/follow" method="POST">
@@ -633,7 +683,13 @@ app.get('/profile', requireLogin, (req, res) => {
 <input type="file" name="avatar" accept="image/*">
 
 <br><br>
-  <button type="submit">Save Profile</button>
+
+<label>Cover Photo:</label><br>
+<input type="file" name="cover" accept="image/*">
+
+<br><br>
+
+<button type="submit">Save Profile</button>
 </form>
 
 <hr>
@@ -679,7 +735,28 @@ req.session.user.avatar = avatarPath;
 
   res.redirect('/profile');
 });
-app.post('/profile/edit', requireLogin, avatarUpload.single('avatar'), (req, res) => {
+app.post('/profile/cover', requireLogin, coverUpload.single('cover'), (req, res) => {
+  const users = readJson(usersFile);
+
+  const user = users.find(
+    u => u.username === req.session.user.username
+  );
+
+  if (user && req.file) {
+    const coverPath = `/cover-pictures/${req.file.filename}`;
+
+    user.coverPhoto = coverPath;
+    req.session.user.coverPhoto = coverPath;
+
+    saveJson(usersFile, users);
+  }
+
+  res.redirect('/profile');
+});
+app.post('/profile/edit', requireLogin, profileUpload.fields([
+  { name: 'avatar', maxCount: 1 },
+  { name: 'cover', maxCount: 1 }
+]), (req, res) => {
   const users = readJson(usersFile);
 
   const user = users.find(
@@ -689,9 +766,14 @@ app.post('/profile/edit', requireLogin, avatarUpload.single('avatar'), (req, res
   if (user) {
     user.displayName = req.body.displayName || '';
     user.bio = req.body.bio || '';
-    if (req.file) {
-  user.avatar = '/profile-pictures/' + req.file.filename;
-  req.session.user.avatar = user.avatar;
+ if (req.files?.avatar?.length) {
+    user.avatar = '/profile-pictures/' + req.files.avatar[0].filename;
+    req.session.user.avatar = user.avatar;
+}
+
+if (req.files?.cover?.length) {
+    user.coverPhoto = '/cover-pictures/' + req.files.cover[0].filename;
+    req.session.user.coverPhoto = user.coverPhoto;
 }
 
     req.session.user.displayName = user.displayName;

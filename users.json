@@ -12,6 +12,7 @@
       "Elizabeth"
     ],
     "avatar": "/profile-pictures/avatar-1783845842859.jpeg",
+    "coverPhoto": "/cover-pictures/default-cover.png",
     "bio": ""
   },
   {
@@ -27,8 +28,9 @@
       "Elizabeth"
     ],
     "avatar": "/profile-pictures/avatar-1783839245621.jpg",
-    "displayName": "",
-    "bio": ""
+    "coverPhoto": "/cover-pictures/cover-1784289491301.jpg",
+    "bio": "",
+    "displayName": ""
   },
   {
     "username": "Elizabeth",
