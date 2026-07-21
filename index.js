@@ -574,6 +574,252 @@ const isFollowing =
     ${channelVideos || '<p>No videos uploaded yet.</p>'}
   `));
 });
+
+app.get('/dashboard', (req, res) => {
+  if (!req.session.user) {
+    return res.redirect('/login');
+  }
+
+  const username = req.session.user.username;
+  const videos = readJson(videosFile);
+
+  const userVideos = videos.filter(
+    video => video.username === username
+  );
+
+  const totalVideos = userVideos.length;
+
+  const totalViews = userVideos.reduce(
+    (sum, video) => sum + Number(video.views || 0),
+    0
+  );
+
+  const totalLikes = userVideos.reduce(
+    (sum, video) => sum + Number(video.likes || 0),
+    0
+  );
+
+  res.send(`
+  <!DOCTYPE html>
+  <html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>${username}'s Creator Dashboard</title>
+
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: Arial, sans-serif;
+        color: white;
+        background:
+          radial-gradient(circle at top, #35102d 0%, #12000f 42%, #050005 100%);
+      }
+
+      .dashboard-container {
+        width: min(1100px, 92%);
+        margin: 0 auto;
+        padding: 45px 0 70px;
+      }
+
+      .dashboard-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 20px;
+        margin-bottom: 35px;
+      }
+
+      .dashboard-header h1 {
+        margin: 0 0 8px;
+        font-size: clamp(32px, 5vw, 52px);
+        color: #ff28cf;
+        text-shadow: 0 0 22px rgba(255, 40, 207, 0.5);
+      }
+
+      .dashboard-header p {
+        margin: 0;
+        color: #d4c2d0;
+        font-size: 17px;
+      }
+
+      .back-button {
+        display: inline-block;
+        padding: 13px 22px;
+        border: 1px solid #ff28cf;
+        border-radius: 999px;
+        color: white;
+        text-decoration: none;
+        background: rgba(255, 40, 207, 0.12);
+        transition: 0.2s ease;
+      }
+
+      .back-button:hover {
+        background: #ff28cf;
+        transform: translateY(-2px);
+      }
+
+      .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 22px;
+        margin-bottom: 35px;
+      }
+
+      .stat-card {
+        padding: 30px 24px;
+        border: 1px solid rgba(255, 40, 207, 0.28);
+        border-radius: 22px;
+        text-align: center;
+        background: rgba(255, 255, 255, 0.055);
+        box-shadow: 0 14px 35px rgba(0, 0, 0, 0.3);
+        backdrop-filter: blur(10px);
+        transition: 0.2s ease;
+      }
+
+      .stat-card:hover {
+        transform: translateY(-5px);
+        border-color: #ff28cf;
+      }
+
+      .stat-icon {
+        font-size: 36px;
+        margin-bottom: 12px;
+      }
+
+      .stat-number {
+        margin: 0;
+        font-size: 42px;
+        color: #ff28cf;
+      }
+
+      .stat-label {
+        margin: 8px 0 0;
+        color: #d8cbd5;
+        font-size: 17px;
+      }
+
+      .action-section {
+        padding: 30px;
+        border-radius: 22px;
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+      }
+
+      .action-section h2 {
+        margin-top: 0;
+        font-size: 27px;
+      }
+
+      .action-buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 15px;
+      }
+
+      .action-button {
+        display: inline-block;
+        padding: 14px 24px;
+        border-radius: 12px;
+        color: white;
+        text-decoration: none;
+        font-weight: bold;
+        background: linear-gradient(135deg, #ff28cf, #a000ff);
+        box-shadow: 0 8px 22px rgba(255, 40, 207, 0.25);
+        transition: 0.2s ease;
+      }
+
+      .action-button:hover {
+        transform: translateY(-3px);
+      }
+
+      @media (max-width: 750px) {
+        .dashboard-header {
+          flex-direction: column;
+          align-items: flex-start;
+        }
+
+        .stats-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .back-button {
+          width: 100%;
+          text-align: center;
+        }
+
+        .action-button {
+          width: 100%;
+          text-align: center;
+        }
+      }
+    </style>
+  </head>
+
+  <body>
+    <main class="dashboard-container">
+
+      <header class="dashboard-header">
+        <div>
+          <h1>Creator Dashboard</h1>
+          <p>Welcome back, ${username}. Here is how your channel is performing.</p>
+        </div>
+
+        <a class="back-button" href="/channel/${username}">
+          ← Back to Channel
+        </a>
+      </header>
+
+      <section class="stats-grid">
+
+        <article class="stat-card">
+          <div class="stat-icon">🎥</div>
+          <h2 class="stat-number">${totalVideos}</h2>
+          <p class="stat-label">Total Videos</p>
+        </article>
+
+        <article class="stat-card">
+          <div class="stat-icon">👀</div>
+          <h2 class="stat-number">${totalViews}</h2>
+          <p class="stat-label">Total Views</p>
+        </article>
+
+        <article class="stat-card">
+          <div class="stat-icon">❤️</div>
+          <h2 class="stat-number">${totalLikes}</h2>
+          <p class="stat-label">Total Likes</p>
+        </article>
+
+      </section>
+
+      <section class="action-section">
+        <h2>Quick Actions</h2>
+
+        <div class="action-buttons">
+          <a class="action-button" href="/upload">
+            ＋ Upload New Video
+          </a>
+
+          <a class="action-button" href="/channel/${username}">
+            🎬 View My Videos
+          </a>
+
+          <a class="action-button" href="/profile/edit">
+            ✏️ Edit Profile
+          </a>
+        </div>
+      </section>
+
+    </main>
+  </body>
+  </html>
+`);
+});
 app.get('/channel/:username/followers', (req, res) => {
   const username = req.params.username;
   const users = readJson(usersFile);
