@@ -4,8 +4,17 @@ const path = require('path');
 const fs = require('fs');
 const bcrypt = require('bcryptjs');
 const session = require('express-session');
+const pool = require('./database');
 
 const app = express();
+
+pool.query('SELECT NOW()', (err, res) => {
+    if (err) {
+        console.error('❌ PostgreSQL connection failed:', err.message);
+    } else {
+        console.log('✅ Connected to PostgreSQL');
+    }
+});
 
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static('public'));
