@@ -901,6 +901,12 @@ app.post('/signup', async (req, res) => {
 
   const hashedPassword = await bcrypt.hash(req.body.password, 10);
 
+  await pool.query(
+  `INSERT INTO users (username, password, display_name)
+   VALUES ($1, $2, $3)`,
+  [req.body.username, hashedPassword, req.body.username]
+);
+
    users.push({
   username: req.body.username,
   password: hashedPassword,
@@ -1040,10 +1046,15 @@ if (req.files?.cover?.length) {
   res.redirect('/profile');
 });
 app.post('/login', async (req, res) => {
-  const users = readJson(usersFile);
-  const user = users.find(u => u.username === req.body.username);
 
-  if (!user) return res.send('User not found.');
+const result = await pool.query(
+  'SELECT * FROM users WHERE username = $1',
+  [req.body.username]
+);
+
+const user = result.rows[0];
+
+if (!user) return res.send('User not found.');
 
   const match = await bcrypt.compare(req.body.password, user.password);
 
@@ -1077,23 +1088,54 @@ app.get('/upload', requireLogin, (req, res) => {
   `));
 });
 
-app.post('/upload', requireLogin, upload.single('video'), (req, res) => {
-  const videos = readJson(videosFile);
+app.post(
+  '/upload',
+  requireLogin,
+  upload.single('video'),
+  async (req, res) => {
+    try {
+      // Keep saving to videos.json temporarily as a safety backup
+      const videos = readJson(videosFile);
 
-  videos.push({
-    id: Date.now().toString(),
-    filename: req.file.filename,
-    title: req.body.title,
-    description: req.body.description,
-    username: req.session.user.username,
-    likes: 0,
-    comments: 0,
-    date: new Date().toLocaleString()
-  });
+      const newVideo = {
+        id: Date.now().toString(),
+        filename: req.file.filename,
+        title: req.body.title,
+        description: req.body.description,
+        username: req.session.user.username,
+        likes: 0,
+        comments: 0,
+        views: 0,
+        date: new Date().toLocaleString()
+      };
 
-  saveJson(videosFile, videos);
-  res.redirect('/');
-});
+      videos.push(newVideo);
+      saveJson(videosFile, videos);
+
+      // Save the same new video into PostgreSQL
+      await pool.query(
+        `INSERT INTO videos
+          (filename, title, description, username, likes, comments, views)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          newVideo.filename,
+          newVideo.title,
+          newVideo.description,
+          newVideo.username,
+          newVideo.likes,
+          newVideo.comments,
+          newVideo.views
+        ]
+      );
+
+      console.log('✅ Video saved to PostgreSQL');
+      res.redirect('/');
+    } catch (error) {
+      console.error('❌ Video upload error:', error);
+      res.status(500).send('Something went wrong while uploading the video.');
+    }
+  }
+);
 
 app.post('/like', requireLogin, (req, res) => {
   const videos = readJson(videosFile);

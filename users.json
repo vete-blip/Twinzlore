@@ -44,5 +44,18 @@
       "Toahola",
       "Elizabeth"
     ]
+  },
+  {
+    "username": "Tino",
+    "password": "$2b$10$DNvdhPSgHAzzsAAhLI1EMufTkrlDbMGIFYPeIf6k.HWGlP3mh5Vay",
+    "followers": [],
+    "displayName": "",
+    "bio": "",
+    "avatar": "/profile-pictures/avatar-1784940432143.jpg"
+  },
+  {
+    "username": "Naki",
+    "password": "$2b$10$gO7w3TESJAxxKX2PnGqhg.0GJDzjQiAG6mw472YlTCkouiW0H5nXK",
+    "followers": []
   }
 ]
